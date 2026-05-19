@@ -16,8 +16,8 @@
 #include <LiquidCrystal_I2C.h>
 
 // -------- WIFI --------
-char ssid[] = "iPhoneS";          // ← your WiFi SSID
-char pass[] = "sheWehehe";        // ← your WiFi password
+char ssid[] = "YOUR_WIFI_SSID";          // ← your WiFi SSID
+char pass[] = "YOUR_WIFI_PASSWORD";        // ← your WiFi password
 
 // -------- ⚠️ CHANGE THIS TO YOUR PC IP --------
 String serverIP = "172.20.10.2";  // ← IP shown by  ipconfig / ip a  on your laptop
