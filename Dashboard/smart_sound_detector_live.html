@@ -1,0 +1,1124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Smart Sound & Event Detector</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <style>
+    /* ============================================================
+       CSS RESET & ROOT VARIABLES
+    ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-base:      #090c10;
+      --bg-panel:     #0d1117;
+      --bg-card:      #161b22;
+      --bg-inner:     #0d1117;
+      --border:       #21262d;
+      --border-hi:    #30363d;
+      --text-primary: #e6edf3;
+      --text-muted:   #7d8590;
+      --text-dim:     #484f58;
+      --blue:         #58a6ff;
+      --blue-dark:    #1f6feb;
+      --blue-glow:    #1f6feb33;
+      --green:        #3fb950;
+      --green-dark:   #26a641;
+      --green-bg:     #0d3d1f;
+      --amber:        #d29922;
+      --amber-bg:     #2a1f0a;
+      --red:          #f85149;
+      --red-dark:     #da3633;
+      --red-bg:       #2d1117;
+      --font-mono:    'Share Tech Mono', monospace;
+      --font-main:    'Rajdhani', sans-serif;
+    }
+
+    body {
+      background: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-main);
+      font-size: 15px;
+      min-height: 100vh;
+      padding: 16px;
+    }
+
+    /* Subtle scanline overlay for tech feel */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.03) 2px,
+        rgba(0,0,0,0.03) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ============================================================
+       LAYOUT
+    ============================================================ */
+    .dashboard {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* ============================================================
+       HEADER
+    ============================================================ */
+    .header {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Decorative corner accent */
+    .header::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0;
+      width: 120px; height: 2px;
+      background: linear-gradient(90deg, var(--blue-dark), transparent);
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    /* Animated radar icon */
+    .radar-icon {
+      width: 40px;
+      height: 40px;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .radar-icon svg { width: 40px; height: 40px; }
+    .radar-ring {
+      transform-origin: 50% 50%;
+      animation: radarSpin 3s linear infinite;
+    }
+    @keyframes radarSpin {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+
+    .header-title { font-size: 20px; font-weight: 700; letter-spacing: 1px; color: var(--text-primary); }
+    .header-sub   { font-size: 11px; color: var(--text-muted); margin-top: 2px; font-family: var(--font-mono); letter-spacing: 0.5px; }
+
+    /* Status badge */
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      border: 1px solid;
+      text-transform: uppercase;
+      font-family: var(--font-mono);
+      transition: all 0.4s ease;
+    }
+    .status-badge.active { background: var(--green-bg); border-color: var(--green-dark); color: var(--green); }
+    .status-badge.idle   { background: #1a1a1a; border-color: var(--border-hi); color: var(--text-muted); }
+
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      transition: background 0.4s;
+    }
+    .status-badge.active .status-dot {
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+      animation: pulse 1.4s ease-in-out infinite;
+    }
+    .status-badge.idle .status-dot { background: #555; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.5; transform: scale(0.85); }
+    }
+
+    /* ============================================================
+       MAIN GRID
+    ============================================================ */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 12px;
+    }
+    .col-full { grid-column: 1 / -1; }
+
+    /* ============================================================
+       CARD BASE
+    ============================================================ */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin-bottom: 12px;
+      font-family: var(--font-mono);
+    }
+
+    /* ============================================================
+       SOUND LEVEL CARD
+    ============================================================ */
+    .level-number {
+      font-size: 42px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      color: var(--blue);
+      line-height: 1;
+      transition: color 0.3s;
+      margin-bottom: 4px;
+    }
+    .level-number.mid  { color: var(--amber); }
+    .level-number.high { color: var(--red); }
+
+    .level-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+      font-family: var(--font-mono);
+    }
+
+    .level-track {
+      background: var(--bg-inner);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      height: 10px;
+      overflow: hidden;
+    }
+    .level-fill {
+      height: 100%;
+      border-radius: 3px;
+      width: 0%;
+      transition: width 0.07s ease, background 0.3s;
+      background: linear-gradient(90deg, var(--blue-dark), var(--blue));
+    }
+    .level-fill.mid  { background: linear-gradient(90deg, #9e6a03, var(--amber)); }
+    .level-fill.high { background: linear-gradient(90deg, var(--red-dark), var(--red)); }
+
+    /* Segment ticks under bar */
+    .level-ticks {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 5px;
+      padding: 0 1px;
+    }
+    .level-tick { font-size: 9px; color: var(--text-dim); font-family: var(--font-mono); }
+
+    /* ============================================================
+       EVENT STATUS CARD
+    ============================================================ */
+    .event-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      background: var(--bg-inner);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 12px;
+      transition: all 0.3s;
+    }
+    .event-box.detected {
+      border-color: var(--red-dark);
+      background: var(--red-bg);
+      animation: flashBorder 0.3s ease;
+    }
+    @keyframes flashBorder {
+      0%   { box-shadow: 0 0 0 0 var(--red); }
+      50%  { box-shadow: 0 0 12px 2px var(--red); }
+      100% { box-shadow: none; }
+    }
+
+    .event-icon-wrap {
+      width: 38px; height: 38px;
+      border-radius: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-hi);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: all 0.3s;
+    }
+    .event-box.detected .event-icon-wrap {
+      background: #3d1820;
+      border-color: var(--red-dark);
+    }
+
+    .event-main { font-size: 16px; font-weight: 700; color: var(--text-primary); transition: color 0.3s; }
+    .event-box.detected .event-main { color: var(--red); }
+    .event-sub  { font-size: 11px; color: var(--text-muted); margin-top: 2px; font-family: var(--font-mono); }
+
+    /* Direction indicators */
+    .dir-row {
+      display: flex;
+      gap: 8px;
+    }
+    .dir-block {
+      flex: 1;
+      background: var(--bg-inner);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 6px;
+      text-align: center;
+      transition: all 0.3s;
+      cursor: default;
+    }
+    .dir-block.lit {
+      background: #0d2d5e;
+      border-color: var(--blue-dark);
+      box-shadow: inset 0 0 12px var(--blue-glow);
+    }
+    .dir-arrow {
+      font-size: 18px;
+      opacity: 0.25;
+      transition: opacity 0.3s;
+      line-height: 1.2;
+    }
+    .dir-block.lit .dir-arrow { opacity: 1; }
+    .dir-name {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: #555;
+      font-family: var(--font-mono);
+      transition: color 0.3s;
+    }
+    .dir-block.lit .dir-name { color: var(--blue); }
+
+    /* ============================================================
+       WAVEFORM CARD
+    ============================================================ */
+    .wave-wrap {
+      position: relative;
+      height: 80px;
+    }
+    #waveCanvas {
+      width: 100%;
+      height: 80px;
+      display: block;
+    }
+    /* Center baseline label */
+    .wave-label {
+      position: absolute;
+      right: 0; top: 50%;
+      transform: translateY(-50%);
+      font-size: 9px;
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+    }
+
+    /* ============================================================
+       ALERT / BUZZER CARD
+    ============================================================ */
+    .buzzer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .buzzer-indicator {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .buzzer-dot {
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: #333;
+      border: 1px solid #444;
+      transition: all 0.3s;
+      flex-shrink: 0;
+    }
+    .buzzer-dot.on {
+      background: var(--red);
+      border-color: var(--red-dark);
+      box-shadow: 0 0 8px var(--red);
+      animation: blink 0.45s ease-in-out infinite;
+    }
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.4; }
+    }
+    .buzzer-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      transition: color 0.3s;
+    }
+    .buzzer-label.on { color: var(--red); }
+
+    /* Speaker SVG graphic */
+    #speakerSvg path.sp-fill   { transition: fill 0.3s; }
+    #speakerSvg path.sp-stroke { transition: stroke 0.3s; }
+
+    .alert-detail {
+      padding: 8px 12px;
+      background: var(--bg-inner);
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      border-left: 2px solid transparent;
+      transition: all 0.3s;
+    }
+    .alert-detail.on {
+      color: var(--red);
+      border-left-color: var(--red);
+    }
+
+    /* ============================================================
+       LOG PANEL
+    ============================================================ */
+    .log-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .log-clear {
+      font-size: 11px;
+      color: var(--blue-dark);
+      cursor: pointer;
+      font-family: var(--font-mono);
+      background: none;
+      border: none;
+      padding: 0;
+    }
+    .log-clear:hover { color: var(--blue); }
+
+    .log-list {
+      max-height: 140px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .log-list::-webkit-scrollbar { width: 4px; }
+    .log-list::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 4px; }
+
+    .log-entry {
+      display: flex;
+      gap: 10px;
+      align-items: baseline;
+      padding: 5px 8px;
+      background: var(--bg-inner);
+      border-radius: 5px;
+      border-left: 2px solid transparent;
+      font-size: 12px;
+      animation: slideIn 0.2s ease;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .log-entry.info  { border-left-color: var(--blue-dark); }
+    .log-entry.warn  { border-left-color: var(--amber); }
+    .log-entry.alert { border-left-color: var(--red); }
+
+    .log-time { color: var(--text-dim); font-family: var(--font-mono); flex-shrink: 0; font-size: 11px; }
+    .log-msg  { color: #c9d1d9; font-family: var(--font-mono); }
+    .log-entry.alert .log-msg { color: var(--red); }
+
+    /* ============================================================
+       CONTROLS CARD
+    ============================================================ */
+    .controls-grid {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 16px;
+      align-items: center;
+    }
+
+    /* Start / Stop buttons */
+    .btn-group { display: flex; gap: 8px; }
+    .ctrl-btn {
+      padding: 9px 18px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      cursor: pointer;
+      border: 1px solid;
+      font-family: var(--font-mono);
+      transition: all 0.15s;
+      text-transform: uppercase;
+    }
+    .ctrl-btn:active { transform: scale(0.97); }
+    .btn-start { background: var(--green-bg); border-color: var(--green-dark); color: var(--green); }
+    .btn-start:hover { background: #0e4a22; }
+    .btn-stop  { background: var(--red-bg); border-color: var(--red-dark); color: var(--red); }
+    .btn-stop:hover  { background: #3d1820; }
+
+    /* Threshold slider */
+    .slider-wrap { display: flex; flex-direction: column; gap: 5px; }
+    .slider-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+    .slider-val { color: var(--blue); font-weight: 700; }
+    input[type=range] {
+      width: 100%;
+      accent-color: var(--blue-dark);
+      height: 4px;
+      cursor: pointer;
+    }
+
+    /* Detection toggle */
+    .toggle-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle-track {
+      width: 44px; height: 24px;
+      background: #333;
+      border-radius: 12px;
+      border: 1px solid #444;
+      position: relative;
+      transition: background 0.25s, border-color 0.25s;
+    }
+    .toggle-track.on { background: var(--blue-dark); border-color: var(--blue); }
+    .toggle-knob {
+      position: absolute;
+      width: 18px; height: 18px;
+      background: #ccc;
+      border-radius: 50%;
+      top: 2px; left: 3px;
+      transition: left 0.25s, background 0.25s;
+    }
+    .toggle-track.on .toggle-knob { left: 22px; background: #fff; }
+    .toggle-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      text-align: center;
+    }
+
+    /* ============================================================
+       RESPONSIVE
+    ============================================================ */
+    @media (max-width: 640px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .col-full { grid-column: 1; }
+      .controls-grid { grid-template-columns: 1fr; }
+      .level-number { font-size: 32px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="dashboard">
+
+  <!-- ============================
+       HEADER
+  ============================= -->
+  <header class="header">
+    <div class="header-left">
+      <!-- Animated radar icon -->
+      <div class="radar-icon">
+        <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <!-- Static outer rings -->
+          <circle cx="20" cy="20" r="18" stroke="#1f6feb22" stroke-width="1"/>
+          <circle cx="20" cy="20" r="12" stroke="#1f6feb33" stroke-width="1"/>
+          <!-- Rotating sweep line -->
+          <g class="radar-ring">
+            <line x1="20" y1="20" x2="20" y2="4" stroke="#58a6ff" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+          </g>
+          <!-- Center dot -->
+          <circle cx="20" cy="20" r="3" fill="#58a6ff"/>
+          <!-- Blip -->
+          <circle cx="27" cy="13" r="2" fill="#3fb950" opacity="0.8"/>
+        </svg>
+      </div>
+      <div>
+        <div class="header-title">Smart Sound &amp; Event Detector</div>
+        <div class="header-sub">ESP32 · Dual Mic Array · Direction Aware · v1.0</div>
+      </div>
+    </div>
+    <div class="status-badge active" id="statusBadge">
+      <div class="status-dot"></div>
+      <span id="statusText">ACTIVE</span>
+    </div>
+  </header>
+
+  <!-- ============================
+       ROW 1: Level + Event
+  ============================= -->
+  <div class="grid-2">
+
+    <!-- Sound Level Card -->
+    <div class="card">
+      <div class="card-label">Sound Intensity Level</div>
+      <div class="level-number" id="levelNum">0 dB</div>
+      <div class="level-desc" id="levelDesc">ambient quiet</div>
+      <div class="level-track">
+        <div class="level-fill" id="levelFill"></div>
+      </div>
+      <div class="level-ticks">
+        <span class="level-tick">0</span>
+        <span class="level-tick">25</span>
+        <span class="level-tick">50</span>
+        <span class="level-tick">75</span>
+        <span class="level-tick">90 dB</span>
+      </div>
+    </div>
+
+    <!-- Event Detection + Direction Card -->
+    <div class="card">
+      <div class="card-label">Event Detection</div>
+
+      <!-- Event status box -->
+      <div class="event-box" id="eventBox">
+        <div class="event-icon-wrap" id="eventIconWrap">
+          <svg id="eventSvg" width="20" height="20" viewBox="0 0 20 20" fill="none">
+            <!-- Default: clock/idle icon -->
+            <circle cx="10" cy="10" r="8" stroke="#484f58" stroke-width="1.5"/>
+            <path d="M10 6v4l2.5 2.5" stroke="#484f58" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <div class="event-main" id="eventMain">No Event</div>
+          <div class="event-sub"  id="eventSub">Monitoring for sound...</div>
+        </div>
+      </div>
+
+      <!-- Direction row -->
+      <div class="dir-row">
+        <div class="dir-block" id="dirLeft">
+          <div class="dir-arrow">◀</div>
+          <div class="dir-name">LEFT</div>
+        </div>
+        <div class="dir-block" id="dirCenter" style="flex: 0.7; opacity: 0.5;">
+          <div class="dir-arrow" style="font-size:14px;">●</div>
+          <div class="dir-name">CTR</div>
+        </div>
+        <div class="dir-block" id="dirRight">
+          <div class="dir-arrow">▶</div>
+          <div class="dir-name">RIGHT</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ============================
+       WAVEFORM (full width)
+  ============================= -->
+  <div class="card col-full">
+    <div class="card-label">Live Waveform · Microphone Input Signal</div>
+    <div class="wave-wrap">
+      <canvas id="waveCanvas" height="80"></canvas>
+      <span class="wave-label">0V</span>
+    </div>
+  </div>
+
+  <!-- ============================
+       ROW 2: Alert + Log
+  ============================= -->
+  <div class="grid-2">
+
+    <!-- Alert / Buzzer Card -->
+    <div class="card">
+      <div class="card-label">Alert System — Buzzer</div>
+      <div class="buzzer-row">
+        <div class="buzzer-indicator">
+          <div class="buzzer-dot" id="buzzerDot"></div>
+          <span class="buzzer-label" id="buzzerLabel">Buzzer OFF</span>
+        </div>
+        <!-- Speaker SVG -->
+        <svg id="speakerSvg" width="38" height="38" viewBox="0 0 38 38" fill="none">
+          <rect width="38" height="38" rx="9" fill="#1c2128"/>
+          <path class="sp-fill" d="M10 15h4l6-5v18l-6-5h-4z" fill="#484f58"/>
+          <path class="sp-stroke" d="M23 15.5 Q27 19 23 22.5" stroke="#484f58" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+          <path class="sp-stroke2" d="M25.5 12.5 Q31 19 25.5 25.5" stroke="#48505888" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="alert-detail" id="alertDetail">
+        Threshold not exceeded — system quiet
+      </div>
+    </div>
+
+    <!-- Event Log Card -->
+    <div class="card">
+      <div class="log-header">
+        <div class="card-label" style="margin-bottom:0;">Event Log</div>
+        <button class="log-clear" onclick="clearLog()">[ CLEAR ]</button>
+      </div>
+      <div class="log-list" id="logList">
+        <!-- Entries injected by JS -->
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ============================
+       CONTROLS (full width)
+  ============================= -->
+  <div class="card col-full">
+    <div class="card-label">System Controls</div>
+    <div class="controls-grid">
+
+      <!-- Start / Stop buttons -->
+      <div class="btn-group">
+        <button class="ctrl-btn btn-start" id="startBtn" onclick="startSystem()">▶ Start</button>
+        <button class="ctrl-btn btn-stop"  id="stopBtn"  onclick="stopSystem()">■ Stop</button>
+      </div>
+
+      <!-- Threshold slider -->
+      <div class="slider-wrap">
+        <div class="slider-meta">
+          <span>Detection Threshold (Sensitivity)</span>
+          <span class="slider-val" id="threshDisplay">50 dB</span>
+        </div>
+        <input type="range" id="threshSlider" min="10" max="90" value="50" step="1"
+               oninput="onThresholdChange(this.value)" />
+        <div class="slider-meta">
+          <span>High sensitivity</span>
+          <span>Low sensitivity</span>
+        </div>
+      </div>
+
+      <!-- Detection toggle -->
+      <div class="toggle-wrap" onclick="toggleDetection()">
+        <div class="toggle-track on" id="detectTrack">
+          <div class="toggle-knob"></div>
+        </div>
+        <div class="toggle-label" id="detectLabel">DETECT ON</div>
+      </div>
+
+    </div>
+  </div>
+
+</div><!-- end .dashboard -->
+
+<!-- ============================================================
+     JAVASCRIPT
+============================================================ -->
+<script>
+  /* -------------------------------------------------------
+     STATE VARIABLES
+  ------------------------------------------------------- */
+  let running       = true;    // Is system running?
+  let detectionOn   = true;    // Is sound detection enabled?
+  let threshold     = 50;      // Trigger threshold (0-90 scale)
+  let animFrame     = null;    // requestAnimationFrame handle
+  let startEpoch    = Date.now(); // For timestamp calculation
+
+  // Waveform buffer - 100 samples wide
+  let waveBuf       = new Array(100).fill(0);
+
+  // Smooth level animation
+  let currentLevel  = 0;       // Displayed level (smoothed)
+  let targetLevel   = 0;       // Target level (raw)
+
+  // Event / buzzer state
+  let eventActive   = false;
+  let buzzerTimeout = null;
+  let lastEventMs   = 0;
+
+  // Tick counter for periodic actions
+  let tick          = 0;
+
+  /* -------------------------------------------------------
+     CANVAS SETUP
+  ------------------------------------------------------- */
+  const canvas = document.getElementById('waveCanvas');
+  const ctx    = canvas.getContext('2d');
+
+  /* -------------------------------------------------------
+     UTILITY: zero-padded 2-digit number
+  ------------------------------------------------------- */
+  function z2(n) { return String(n).padStart(2, '0'); }
+
+  /* -------------------------------------------------------
+     UTILITY: elapsed timestamp  MM:SS
+  ------------------------------------------------------- */
+  function ts() {
+    const sec = Math.floor((Date.now() - startEpoch) / 1000);
+    return z2(Math.floor(sec / 60)) + ':' + z2(sec % 60);
+  }
+
+  /* -------------------------------------------------------
+     LOG: add an entry to the event log panel
+     type: 'info' | 'warn' | 'alert'
+  ------------------------------------------------------- */
+  function addLog(msg, type = 'info') {
+    const list  = document.getElementById('logList');
+    const entry = document.createElement('div');
+    entry.className = 'log-entry ' + type;
+    entry.innerHTML =
+      `<span class="log-time">${ts()}</span>` +
+      `<span class="log-msg">${msg}</span>`;
+    list.prepend(entry);
+    // Keep only last 40 entries to avoid memory growth
+    while (list.children.length > 40) list.removeChild(list.lastChild);
+  }
+
+  /* -------------------------------------------------------
+     LOG: clear all entries
+  ------------------------------------------------------- */
+  function clearLog() {
+    document.getElementById('logList').innerHTML = '';
+    addLog('Log cleared by user', 'info');
+  }
+
+  /* -------------------------------------------------------
+     CONTROL: threshold slider changed
+  ------------------------------------------------------- */
+  function onThresholdChange(val) {
+    threshold = parseInt(val);
+    document.getElementById('threshDisplay').textContent = val + ' dB';
+  }
+
+  /* -------------------------------------------------------
+     CONTROL: toggle sound detection on/off
+  ------------------------------------------------------- */
+  function toggleDetection() {
+    detectionOn = !detectionOn;
+    const track = document.getElementById('detectTrack');
+    const label = document.getElementById('detectLabel');
+    if (detectionOn) {
+      track.classList.add('on');
+      label.textContent = 'DETECT ON';
+    } else {
+      track.classList.remove('on');
+      label.textContent = 'DETECT OFF';
+    }
+    addLog('Detection ' + (detectionOn ? 'enabled' : 'disabled'), 'info');
+  }
+
+  /* -------------------------------------------------------
+     CONTROL: start system
+  ------------------------------------------------------- */
+  function startSystem() {
+    if (running) return;
+    running     = true;
+    startEpoch  = Date.now();
+    // Restore active status badge
+    const badge = document.getElementById('statusBadge');
+    badge.className = 'status-badge active';
+    document.getElementById('statusText').textContent = 'ACTIVE';
+    addLog('System started', 'info');
+    loop(); // resume main loop
+  }
+
+  /* -------------------------------------------------------
+     CONTROL: stop system
+  ------------------------------------------------------- */
+  function stopSystem() {
+    if (!running) return;
+    running = false;
+    clearTimeout(animFrame);
+    const badge = document.getElementById('statusBadge');
+    badge.className = 'status-badge idle';
+    document.getElementById('statusText').textContent = 'IDLE';
+    setLevel(0);
+    setEventState(false, 'none');
+    setBuzzer(false, '');
+    addLog('System stopped', 'warn');
+  }
+
+  /* -------------------------------------------------------
+     UI: update sound level display
+     pct: 0-100
+  ------------------------------------------------------- */
+  function setLevel(pct) {
+    const db   = Math.round(pct * 0.9);       // map 0-100 → 0-90 dB
+    const fill = document.getElementById('levelFill');
+    const num  = document.getElementById('levelNum');
+    const desc = document.getElementById('levelDesc');
+
+    fill.style.width = pct + '%';
+    num.textContent  = db + ' dB';
+
+    if (pct > 75) {
+      fill.className = 'level-fill high';
+      num.className  = 'level-number high';
+      desc.textContent = 'loud — alert level';
+    } else if (pct > 45) {
+      fill.className = 'level-fill mid';
+      num.className  = 'level-number mid';
+      desc.textContent = 'moderate activity';
+    } else {
+      fill.className = 'level-fill';
+      num.className  = 'level-number';
+      desc.textContent = 'ambient quiet';
+    }
+  }
+
+  /* -------------------------------------------------------
+     UI: update event status and direction indicators
+     detected: bool
+     dir: 'left' | 'right' | 'center' | 'none'
+  ------------------------------------------------------- */
+  function setEventState(detected, dir) {
+    const box  = document.getElementById('eventBox');
+    const main = document.getElementById('eventMain');
+    const sub  = document.getElementById('eventSub');
+    const dL   = document.getElementById('dirLeft');
+    const dR   = document.getElementById('dirRight');
+    const dC   = document.getElementById('dirCenter');
+
+    // Clear all direction highlights
+    dL.classList.remove('lit');
+    dR.classList.remove('lit');
+    dC.classList.remove('lit');
+    dC.style.opacity = '0.5';
+
+    if (detected) {
+      box.classList.add('detected');
+      main.textContent = 'Sound Detected';
+      if (dir === 'left')   { sub.textContent = 'Source: LEFT channel';   dL.classList.add('lit'); }
+      else if (dir === 'right') { sub.textContent = 'Source: RIGHT channel'; dR.classList.add('lit'); }
+      else {
+        sub.textContent = 'Source: CENTER (both mics)';
+        dC.classList.add('lit');
+        dC.style.opacity = '1';
+      }
+    } else {
+      box.classList.remove('detected');
+      main.textContent = 'No Event';
+      sub.textContent  = 'Monitoring for sound...';
+    }
+  }
+
+  /* -------------------------------------------------------
+     UI: update buzzer / alert section
+     on: bool
+     reason: string message
+  ------------------------------------------------------- */
+  function setBuzzer(on, reason) {
+    const dot    = document.getElementById('buzzerDot');
+    const label  = document.getElementById('buzzerLabel');
+    const detail = document.getElementById('alertDetail');
+    const svg    = document.getElementById('speakerSvg');
+
+    if (on) {
+      dot.classList.add('on');
+      label.classList.add('on');
+      label.textContent   = 'Buzzer ON';
+      detail.className    = 'alert-detail on';
+      detail.textContent  = reason || 'Alert triggered!';
+      // Turn speaker icon red
+      svg.querySelector('.sp-fill').setAttribute('fill', '#f85149');
+      svg.querySelector('.sp-stroke').setAttribute('stroke', '#f85149');
+      svg.querySelector('.sp-stroke2').setAttribute('stroke', '#f8514966');
+    } else {
+      dot.classList.remove('on');
+      label.classList.remove('on');
+      label.textContent  = 'Buzzer OFF';
+      detail.className   = 'alert-detail';
+      detail.textContent = 'Threshold not exceeded — system quiet';
+      // Restore speaker icon to muted color
+      svg.querySelector('.sp-fill').setAttribute('fill', '#484f58');
+      svg.querySelector('.sp-stroke').setAttribute('stroke', '#484f58');
+      svg.querySelector('.sp-stroke2').setAttribute('stroke', '#48505888');
+    }
+  }
+
+  /* -------------------------------------------------------
+     WAVEFORM: draw one frame to canvas
+     level: 0-100 (controls amplitude)
+  ------------------------------------------------------- */
+  function drawWaveform(level) {
+    // Resize canvas to match its CSS display size
+    const W = canvas.offsetWidth;
+    if (canvas.width !== W) canvas.width = W;
+    canvas.height = 80;
+
+    // Push a new sample: random noise scaled to level
+    const amplitude = running ? (Math.random() - 0.5) * (level / 50) * 32 : 0;
+    waveBuf.push(amplitude);
+    waveBuf.shift(); // keep buffer fixed size
+
+    ctx.clearRect(0, 0, W, 80);
+
+    // Choose stroke color by level
+    const color = level > 75 ? '#f85149' : level > 45 ? '#d29922' : '#1f6feb';
+    const step  = W / (waveBuf.length - 1);
+
+    // Outer glow pass
+    ctx.beginPath();
+    ctx.strokeStyle = color + '33';
+    ctx.lineWidth   = 5;
+    ctx.lineJoin    = 'round';
+    waveBuf.forEach((v, i) => {
+      const x = i * step, y = 40 + v;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // Main line pass
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth   = 1.5;
+    waveBuf.forEach((v, i) => {
+      const x = i * step, y = 40 + v;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // Baseline (center)
+    ctx.beginPath();
+    ctx.strokeStyle = '#ffffff0a';
+    ctx.lineWidth   = 1;
+    ctx.moveTo(0, 40); ctx.lineTo(W, 40);
+    ctx.stroke();
+  }
+
+  /* -------------------------------------------------------
+     SERVER URL
+     ⚠️  If you open this file directly in a browser (not via
+         http://localhost:5000/), change 127.0.0.1 to your
+         PC's LAN IP so the dashboard can reach Flask.
+         Example: const SERVER = 'http://192.168.1.42:5000';
+         When opened via http://127.0.0.1:5000/ leave as-is.
+  ------------------------------------------------------- */
+  const SERVER = 'http://127.0.0.1:5000';
+
+  /* -------------------------------------------------------
+     FETCH REAL DATA FROM ESP32 VIA FLASK
+  ------------------------------------------------------- */
+  async function fetchData() {
+    try {
+      const res = await fetch(SERVER + '/data');
+      if (!res.ok) throw new Error('bad response');
+      const d = await res.json();
+
+      const left  = parseInt(d.left)  || 0;
+      const right = parseInt(d.right) || 0;
+      const rawDir = (d.dir || 'none').toLowerCase().replace(' side', '').trim();
+
+      // left/right raw values se 0-100% scale (threshold ~5000, max ~15000)
+      const raw = Math.max(left, right);
+      const pct = Math.min(100, Math.round((raw / 15000) * 100));
+
+      // Smoothly interpolate toward real level
+      targetLevel = pct;
+      currentLevel += (targetLevel - currentLevel) * 0.3;
+      const lvl = Math.round(currentLevel);
+
+      setLevel(lvl);
+      drawWaveform(lvl);
+
+      // Direction mapping: ESP32 bhejta hai 'right side'/'left side'/'center'/'none'
+   
+const dir = rawDir.includes('right') ? 'right'
+          : rawDir.includes('left')  ? 'left'
+          : rawDir.includes('center') ? 'center'
+          : 'none';
+      const detected = dir !== 'none' && detectionOn;
+
+      if (detected) {
+        const db  = Math.round(lvl * 0.9);
+        const now = Date.now();
+        // Debounce: same event baar baar log na ho
+        if (!eventActive || now - lastEventMs > 2000) {
+          eventActive = true;
+          lastEventMs = now;
+          setEventState(true, dir);
+          setBuzzer(true, `Sound from ${dir.toUpperCase()} · L:${left} R:${right}`);
+          addLog(`Sound from ${dir.toUpperCase()} — L:${left} R:${right} (${db} dB)`, 'alert');
+          clearTimeout(buzzerTimeout);
+          // ESP32 pe 3 sec buzzer hai, dashboard pe bhi 3 sec
+          buzzerTimeout = setTimeout(() => {
+            eventActive = false;
+            setEventState(false, 'none');
+            setBuzzer(false, '');
+          }, 3000);
+        }
+      } else if (!eventActive) {
+        setEventState(false, 'none');
+        setBuzzer(false, '');
+      }
+
+      // Connection theek hai — badge green karo
+      const badge = document.getElementById('statusBadge');
+      if (running) {
+        if (d.stale) {
+          badge.className = 'status-badge idle';
+          document.getElementById('statusText').textContent = 'NO ESP32';
+        } else {
+          badge.className = 'status-badge active';
+          document.getElementById('statusText').textContent = 'LIVE';
+        }
+      }
+
+    } catch (e) {
+      // Server se connect nahi hua
+      addLog('⚠ Server unreachable — is Flask running?', 'warn');
+      const badge = document.getElementById('statusBadge');
+      badge.className = 'status-badge idle';
+      document.getElementById('statusText').textContent = 'OFFLINE';
+      setLevel(0);
+      drawWaveform(0);
+    }
+  }
+
+  /* -------------------------------------------------------
+     MAIN LOOP — har 500ms pe real data fetch karo
+  ------------------------------------------------------- */
+  function loop() {
+    if (!running) return;
+    fetchData();
+    animFrame = setTimeout(loop, 500);
+  }
+
+  /* -------------------------------------------------------
+     INIT: add startup log entries and begin loop
+  ------------------------------------------------------- */
+  addLog('System initialized', 'info');
+  addLog('Microphone array: ready', 'info');
+  addLog('Direction analysis engine: online', 'info');
+  setTimeout(() => addLog('Calibration complete — listening', 'info'), 800);
+
+  loop(); // start main animation loop
+</script>
+
+</body>
+</html>
