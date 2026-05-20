@@ -1,4 +1,4 @@
-# Smart Sound Direction Detector — Setup Guide
+# Smart Sound Direction Detector => Setup Guide
 
 ## Folder Structure
 
@@ -74,11 +74,11 @@ String serverIP = "172.20.10.2";   // ← replace with YOUR laptop IP
 
 Lines 8–9:
 ```cpp
-char ssid[] = "iPhoneS";        // ← your WiFi network name
-char pass[] = "sheWehehe";      // ← your WiFi password
+char ssid[] = "your WiFi network name";        // ← your WiFi network name
+char pass[] = "your WiFi password";      // ← your WiFi password
 ```
 
-> ⚠️ ESP32 and laptop **must be on the same WiFi network**.
+>  ESP32 and laptop **must be on the same WiFi network**.
 
 ### Step 4 — Dashboard URL
 
